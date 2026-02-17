@@ -11,11 +11,15 @@ import (
 
 type Service interface {
 	RequestHuggingface(payload model.Payload, modelName string) ([]byte, error)
+	RequestHuggingfaceChat(message string, modelName string) ([]byte, error)
 }
 
 type service struct {
 	token string
 }
+
+const huggingFaceInferenceURL = "https://router.huggingface.co/hf-inference/models/"
+const huggingFaceChatCompletionURL = "https://router.huggingface.co/v1/chat/completions"
 
 // requestHuggingface implements Service.
 func (s *service) RequestHuggingface(payload model.Payload, modelName string) ([]byte, error) {
@@ -26,13 +30,54 @@ func (s *service) RequestHuggingface(payload model.Payload, modelName string) ([
 
 	body := bytes.NewReader(payloadBytes)
 
-	req, err := http.NewRequest("POST", "https://api-inference.huggingface.co/models/"+modelName, body)
+	req, err := http.NewRequest("POST", huggingFaceInferenceURL+modelName, body)
 	if err != nil {
 		return nil, err
 	}
 
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+s.token) // Ganti "YOUR_HUGGING_FACE_TOKEN" dengan token Anda.
+
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, err
+	}
+
+	return respBody, nil
+}
+
+func (s *service) RequestHuggingfaceChat(message string, modelName string) ([]byte, error) {
+	payload := map[string]interface{}{
+		"model": modelName,
+		"messages": []map[string]string{
+			{
+				"role":    "user",
+				"content": message,
+			},
+		},
+		"stream": false,
+	}
+
+	payloadBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	body := bytes.NewReader(payloadBytes)
+
+	req, err := http.NewRequest("POST", huggingFaceChatCompletionURL, body)
+	if err != nil {
+		return nil, err
+	}
+
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", "Bearer "+s.token)
 
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
